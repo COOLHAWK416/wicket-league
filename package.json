@@ -1,0 +1,45 @@
+{
+  "name": "wicket-league",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Live-auction fantasy cricket for the IPL season",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node server/index.ts --dev",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "build:pages": "tsc -p tsconfig.json --noEmit && vite build -c vite.pages.config.ts",
+    "serve:pages": "node scripts/serve-pages.ts",
+    "start": "node server/index.ts",
+    "test": "WL_TEST=1 node --test tests/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "data:players": "node scripts/build-player-data.ts",
+    "seed:demo": "node scripts/seed-demo.ts --storage=demo",
+    "demo": "node server/index.ts --dev --port=4101 --storage=demo"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@tanstack/react-query": "^5.108.9",
+    "fastify": "^5.12.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}
