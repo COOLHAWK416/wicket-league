@@ -69,7 +69,10 @@ export function tradeAction(l: LeagueRow, userId: string, team: TeamRow, id: str
 }
 
 // ============ free agents and waivers
-export function waiverState(l: LeagueRow, s: LeagueSettings, playerId: string): { until: number | null; reason: string } | null {
+type Waiver = { until: number | null; reason: string } | null;
+/** Not up for grabs until its claims are settled. A claim can outlast the waiver clock when its bidder is waiting for a locked player to be free to drop. */
+export const waiverState = (l: LeagueRow, s: LeagueSettings, playerId: string): Waiver => onWaivers(l, s, playerId) ?? (get("SELECT 1 FROM claims WHERE league_id = ? AND add_id = ? AND status = 'pending'", l.id, playerId) ? { until: null, reason: 'Waiting on a claim' } : null);
+function onWaivers(l: LeagueRow, s: LeagueSettings, playerId: string): Waiver {
   if (s.waivers.type === 'free') return null; const t = now(l.season_id); const w = get<{ until: number }>('SELECT until FROM waiver_wire WHERE league_id = ? AND player_id = ? AND until > ?', l.id, playerId, t); if (w) return { until: w.until, reason: 'Recently dropped' };
   return isLocked(playerId, l.id) ? { until: null, reason: 'In play this round' } : null;
 }
@@ -94,11 +97,14 @@ export function cancelClaim(team: TeamRow, id: string) { if (!run("UPDATE claims
 export const myClaims = (teamId: string) => all<any>('SELECT * FROM claims WHERE team_id = ? ORDER BY created_at DESC LIMIT 40', teamId).map((c) => ({ id: c.id, add: c.add_id, drop: c.drop_id, bid: c.bid, status: c.status, reason: c.reason, createdAt: c.created_at }));
 
 export function processClaims(leagueId: string) {
-  const l = leagueRow(leagueId); if (l.status !== 'active') return; const s = settingsOf(l); let moved = false; const fail = (c: any, reason: string) => { run("UPDATE claims SET status = 'failed', reason = ?, decided_at = ? WHERE id = ?", reason, now(l.season_id), c.id); notifyTeam(c.team_id, { league: l.id, kind: 'waivers', title: `No luck with ${nameOf(c.add_id)}`, body: reason, link: `/league/${l.id}/moves` }); };
+  const l = leagueRow(leagueId); if (l.status !== 'active') return; const s = settingsOf(l); let moved = false; const waiting = new Set<string>(); const fail = (c: any, reason: string) => { run("UPDATE claims SET status = 'failed', reason = ?, decided_at = ? WHERE id = ?", reason, now(l.season_id), c.id); notifyTeam(c.team_id, { league: l.id, kind: 'waivers', title: `No luck with ${nameOf(c.add_id)}`, body: reason, link: `/league/${l.id}/moves` }); };
   tx(() => {
     for (let guard = 0; guard < 300; guard++) {
-      const ready = all<any>("SELECT c.*, t.waiver_rank FROM claims c JOIN teams t ON t.id = c.team_id WHERE c.league_id = ? AND c.status = 'pending' ORDER BY c.bid DESC, t.waiver_rank, c.rank", l.id).filter((c) => !waiverState(l, s, c.add_id)); const c = ready[0]; if (!c) break;
-      const team = get<TeamRow>('SELECT * FROM teams WHERE id = ?', c.team_id)!; const why = owner(l.id, c.add_id) ? 'Another team’s claim won.' : c.bid > team.faab ? 'Not enough waiver budget left.' : checkAdd(l, s, team, c.add_id, c.drop_id); if (why) { fail(c, why); continue; }
+      const ready = all<any>("SELECT c.*, t.waiver_rank FROM claims c JOIN teams t ON t.id = c.team_id WHERE c.league_id = ? AND c.status = 'pending' ORDER BY c.bid DESC, t.waiver_rank, c.rank", l.id).filter((c) => !waiting.has(c.add_id) && !onWaivers(l, s, c.add_id)); const c = ready[0]; if (!c) break;
+      const team = get<TeamRow>('SELECT * FROM teams WHERE id = ?', c.team_id)!;
+      // The best bid must not lose just because the player going out has already started. Hold every claim on this player until the round is over.
+      if (!owner(l.id, c.add_id) && c.bid <= team.faab && c.drop_id && owner(l.id, c.drop_id) === team.id && isLocked(c.drop_id, l.id)) { waiting.add(c.add_id); continue; }
+      const why = owner(l.id, c.add_id) ? 'Another team’s claim won.' : c.bid > team.faab ? 'Not enough waiver budget left.' : checkAdd(l, s, team, c.add_id, c.drop_id); if (why) { fail(c, why); continue; }
       doAdd(l, s, team, c.add_id, c.drop_id, c.bid); if (c.bid) run('UPDATE teams SET faab = faab - ? WHERE id = ?', c.bid, team.id); run('UPDATE teams SET waiver_rank = waiver_rank - 1 WHERE league_id = ? AND waiver_rank > ?', l.id, team.waiver_rank); run('UPDATE teams SET waiver_rank = ? WHERE id = ?', teamsOf(l.id).length, team.id);
       run("UPDATE claims SET status = 'won', decided_at = ? WHERE id = ?", now(l.season_id), c.id); moved = true; notifyTeam(team.id, { league: l.id, kind: 'waivers', title: `You got ${nameOf(c.add_id)}`, body: c.bid ? `Won for ${c.bid} of your waiver budget.` : 'Your waiver claim went through.', link: `/league/${l.id}/team` });
       for (const o of all<any>("SELECT * FROM claims WHERE league_id = ? AND add_id = ? AND status = 'pending'", l.id, c.add_id)) fail(o, c.bid > o.bid ? `${team.name} bid more.` : `${team.name} had priority.`);
