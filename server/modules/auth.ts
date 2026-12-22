@@ -6,12 +6,14 @@ import { AppError, bad, J, newId, sha, token } from '../lib/util.ts';
 import { sendMail } from '../lib/mail.ts';
 
 const kdf = promisify(scrypt) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>;
-const COST = { N: 32768, r: 8, p: 1, maxmem: 80 * 1024 * 1024 };
-export async function hashPassword(p: string) { const salt = randomBytes(16); return `s1.${salt.toString('base64url')}.${(await kdf(p, salt, 32, COST)).toString('base64url')}`; }
+/** Stored as s2.<cost>.<salt>.<hash>. Older s1 hashes always used a cost of 32768. */
+const cost = (N: number) => ({ N, r: 8, p: 1, maxmem: 80 * 1024 * 1024 });
+export async function hashPassword(p: string) { const salt = randomBytes(16), N = config.passwords.cost; return `s2.${N}.${salt.toString('base64url')}.${(await kdf(p, salt, 32, cost(N))).toString('base64url')}`; }
 async function checkPassword(p: string, stored: string | null) {
   // Always do the work, so a missing account takes as long as a wrong password.
-  const [, salt, want] = (stored ?? `s1.${Buffer.alloc(16).toString('base64url')}.${Buffer.alloc(32).toString('base64url')}`).split('.');
-  const got = await kdf(p, Buffer.from(salt, 'base64url'), 32, COST);
+  const parts = (stored ?? `s2.${config.passwords.cost}.${Buffer.alloc(16).toString('base64url')}.${Buffer.alloc(32).toString('base64url')}`).split('.');
+  const [N, salt, want] = parts[0] === 's1' ? [32768, parts[1], parts[2]] : [Number(parts[1]), parts[2], parts[3]];
+  const got = await kdf(p, Buffer.from(salt, 'base64url'), 32, cost(N));
   return timingSafeEqual(got, Buffer.from(want, 'base64url')) && !!stored;
 }
 
@@ -54,6 +56,8 @@ export async function requestReset(email: string) {
   const t = token(); run('INSERT INTO resets VALUES (?,?,?,NULL)', sha(t), u.id, Date.now() + 36e5);
   await sendMail(u.email, 'Reset your password', `Someone asked to reset the password for this account.\n\nChoose a new one here (the link works for one hour):\n${config.publicUrl}/reset?token=${t}\n\nIf it was not you, ignore this email.`);
 }
+/** The browser needs the account's email to prepare a new password. Only the holder of the emailed link can ask. */
+export function resetEmail(t: string) { const r = get<{ user_id: string; expires_at: number; used_at: number | null }>('SELECT * FROM resets WHERE token = ?', sha(t)); if (!r || r.used_at || r.expires_at < Date.now()) throw bad('That reset link has expired. Ask for a new one.'); return userById(r.user_id)!.email; }
 export async function finishReset(t: string, password: string) {
   const r = get<{ user_id: string; expires_at: number; used_at: number | null }>('SELECT * FROM resets WHERE token = ?', sha(t));
   if (!r || r.used_at || r.expires_at < Date.now()) throw bad('That reset link has expired. Ask for a new one.');

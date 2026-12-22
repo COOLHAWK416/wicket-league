@@ -31,7 +31,7 @@ async function boot() {
     return { id, user: auth.publicUser(auth.userById(u.id)!) };
   });
   // Anything to do with accounts, invites or running a public site has no meaning here.
-  for (const [m, p] of [['post', '/api/auth/:x'], ['get', '/api/auth/google'], ['get', '/api/auth/google/callback'], ['post', '/api/me/password'], ['post', '/api/webhooks/cricket']] as const) app[m](p, () => { throw missing('That is not part of the preview.'); });
+  for (const [m, p] of [['post', '/api/auth/:x'], ['post', '/api/auth/reset/email'], ['get', '/api/auth/google'], ['get', '/api/auth/google/callback'], ['post', '/api/me/password'], ['post', '/api/webhooks/cricket']] as const) app[m](p, () => { throw missing('That is not part of the preview.'); });
   routes(app as any);
 
   auction.recoverAuctions('You left or reloaded the page, so the auction was paused. Resume when you are ready.'); hub.relay(); practice.resumePractice();

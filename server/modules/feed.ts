@@ -28,7 +28,7 @@ export async function poll(matchId: string) {
   const m = get<MatchRow>('SELECT * FROM matches WHERE id = ?', matchId); if (!provider?.snapshot || !m?.external_id) return; const s = await provider.snapshot(m.external_id); const r = ingest(provider, m.id, s.events, { full: true }); feed.rejected += r.rejected; if (s.complete && !settledAt.has(m.id)) settledAt.set(m.id, { at: Date.now(), n: 0 });
 }
 let busy = false; let nextFixtures = 0;
-async function cycle() {
+export async function cycle() {
   if (busy || !provider || Date.now() < blockedUntil) return; busy = true;
   try {
     if (Date.now() >= nextFixtures) { await syncFixtures(); nextFixtures = Date.now() + 6 * 36e5; ok(); } const t = Date.now();
@@ -36,5 +36,7 @@ async function cycle() {
     for (const [id, x] of settledAt) if (x.n < RECHECK.length && t > x.at + RECHECK[x.n]) { x.n++; await poll(id); ok(); }
   } catch (e) { failed(e); } finally { busy = false; }
 }
-export function startFeed() { if (provider) { setInterval(cycle, 2000).unref(); void cycle(); } setInterval(() => { for (const l of all<{ id: string }>("SELECT l.id FROM leagues l JOIN seasons s ON s.id = l.season_id WHERE l.status = 'active' AND s.kind = 'real'")) try { housekeeping(l.id); } catch (e) { log('housekeeping', l.id, e); } }, 30_000).unref(); }
+/** Trade deadlines, waiver runs and the start of each scoring period, for real-season leagues. */
+export const upkeepAll = () => { for (const l of all<{ id: string }>("SELECT l.id FROM leagues l JOIN seasons s ON s.id = l.season_id WHERE l.status = 'active' AND s.kind = 'real'")) try { housekeeping(l.id); } catch (e) { log('housekeeping', l.id, e); } };
+export function startFeed() { if (provider) { setInterval(cycle, 2000).unref(); void cycle(); } setInterval(upkeepAll, 30_000).unref(); }
 export const nudge = (externalId: string) => { const m = get<{ id: string }>('SELECT id FROM matches WHERE season_id = ? AND external_id = ?', REAL, externalId); if (m) { recheck.delete(m.id); void cycle(); } return !!m; };

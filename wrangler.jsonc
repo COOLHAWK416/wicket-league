@@ -1,0 +1,19 @@
+// Cloudflare settings for the multiplayer version. Build with `npm run build:cloud`; see docs/CLOUDFLARE.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wicket-league",
+  "main": "dist-cloud/worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Vite has already bundled the server (vite.cloud.config.ts), keeping the game code from loading until the database is ready. Cloudflare uploads it as it is.
+  "no_bundle": true,
+  "find_additional_modules": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.js"], "fallthrough": false }],
+  "assets": { "directory": "dist-cloud/site", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/ws"] },
+  "durable_objects": { "bindings": [{ "name": "GAME", "class_name": "Game" }] },
+  // Free plans can only use objects whose storage is SQLite.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Game"] }],
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false
+}

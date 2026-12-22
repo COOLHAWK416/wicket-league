@@ -66,6 +66,10 @@ Open http://localhost:4102/wicket-league/. The stand-ins that make this work are
 
 Playing together needs the full version, below.
 
+## Free multiplayer on Cloudflare
+
+The full game, accounts and live auctions included, also runs on Cloudflare's free plan, at an address like `https://wicket-league.<your-name>.workers.dev`. `npx wrangler login`, then `npm run deploy:cloud`. Setup, settings, how much of the free allowance a league uses, and what is not yet checked are in [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
+
 ## Put it online
 
 It is one Node process with one SQLite file, which suits a single server with a persistent disk (Fly, Render, Railway or a VPS).

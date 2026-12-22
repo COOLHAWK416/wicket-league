@@ -69,7 +69,13 @@ function patch(matchId: string, x: Record<string, any>) {
 /** Rebuild scorecard and stat lines from stored deliveries. */
 export function refresh(matchId: string) {
   const m = matchRow(matchId)!; const ds = deliveries(matchId); const { card, stats } = buildMatch(metaOf(m), ds); const prior = get<{ u: number }>('SELECT updated_at u FROM matches WHERE id = ?', matchId)!.u;
-  run('UPDATE matches SET card = ?, updated_at = ? WHERE id = ?', J(card), Math.max(Date.now(), prior + 1), matchId); run('DELETE FROM player_stats WHERE match_id = ?', matchId);
-  for (const [id, line] of stats) { const p = playerById.get(id); if (p) run('INSERT INTO player_stats VALUES (?,?,?,?)', matchId, id, p.team, J({ ...emptyLine(), ...line })); }
+  run('UPDATE matches SET card = ?, updated_at = ? WHERE id = ?', J(card), Math.max(Date.now(), prior + 1), matchId);
+  // Only the few lines a ball changes are written. Rewriting all of them on every ball was most of the database's work during a live match.
+  const had = new Map(all<{ player_id: string; team: string; line: string }>('SELECT player_id, team, line FROM player_stats WHERE match_id = ?', matchId).map((r) => [r.player_id, r]));
+  for (const [id, line] of stats) {
+    const p = playerById.get(id); if (!p) continue; const j = J({ ...emptyLine(), ...line }); const old = had.get(id); had.delete(id);
+    if (!old) run('INSERT INTO player_stats VALUES (?,?,?,?)', matchId, id, p.team, j); else if (old.line !== j || old.team !== p.team) run('UPDATE player_stats SET team = ?, line = ? WHERE match_id = ? AND player_id = ?', p.team, j, matchId, id);
+  }
+  for (const id of had.keys()) run('DELETE FROM player_stats WHERE match_id = ? AND player_id = ?', matchId, id);
 }
 export const deliveries = (matchId: string) => all<{ data: string }>('SELECT data FROM deliveries WHERE match_id = ? ORDER BY innings, seq', matchId).map((d) => JSON.parse(d.data) as Delivery);

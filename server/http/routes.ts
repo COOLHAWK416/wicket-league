@@ -43,7 +43,7 @@ export const brand = (): Brand => ({ ...BRAND, ...JSON.parse(get<{ value: string
 
 export function routes(app: FastifyInstance) {
   app.get('/api/health', () => ({ ok: true, at: Date.now() }));
-  app.get('/api/config', () => ({ brand: brand(), google: !!config.google, dataset, feed: { ...feed }, defaults: DEFAULTS }));
+  app.get('/api/config', () => ({ brand: brand(), google: !!config.google, passwords: config.passwords.inBrowser ? 'browser' : 'server', dataset, feed: { ...feed }, defaults: DEFAULTS }));
   app.get('/api/players/index', (_r, res) => { res.header('cache-control', 'public, max-age=300'); return { players }; });
 
   // ---- account
@@ -51,6 +51,7 @@ export function routes(app: FastifyInstance) {
   app.post('/api/auth/login', strict(12), async (r, res) => { const b = body(z.object({ email, password: z.string().max(200) }), r); return signIn(res, r, await auth.login(b.email, b.password)); });
   app.post('/api/auth/logout', (r, res) => { const u = who(r); if (u) auth.closeSession(u.session); (res as any).clearCookie(COOKIE, { path: '/' }); return { ok: true }; });
   app.post('/api/auth/forgot', strict(5), async (r) => { await auth.requestReset(body(z.object({ email }), r).email); return { ok: true, delivered: !!config.mail.resendKey }; });
+  app.post('/api/auth/reset/email', strict(8), (r) => ({ email: auth.resetEmail(body(z.object({ token: z.string().max(200) }), r).token) }));
   app.post('/api/auth/reset', strict(8), async (r, res) => { const b = body(z.object({ token: z.string().max(200), password }), r); return signIn(res, r, await auth.finishReset(b.token, b.password)); });
   app.get('/api/auth/google', (r, res) => { if (!config.google) throw missing('Google sign-in is not set up on this server.'); const s = token(); (res as any).setCookie('wl_oauth', s, { path: '/api/auth/google', httpOnly: true, sameSite: 'lax', secure, maxAge: 600 }); const next = Q(r).next; if (next?.startsWith('/') && !next.startsWith('//')) (res as any).setCookie('wl_next', next, { path: '/api/auth/google', httpOnly: true, sameSite: 'lax', secure, maxAge: 600 }); return res.redirect(auth.googleUrl(s)); });
   app.get('/api/auth/google/callback', async (r, res) => { const c = (r as any).cookies; if (!config.google || !Q(r).code || !c.wl_oauth || Q(r).state !== c.wl_oauth) return res.redirect('/login?error=google'); try { const u = await auth.googleLogin(Q(r).code!); signIn(res, r, u); return res.redirect(u.onboarded ? (c.wl_next ?? '/home') : '/welcome'); } catch { return res.redirect('/login?error=google'); } });

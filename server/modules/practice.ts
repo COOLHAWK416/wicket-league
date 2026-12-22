@@ -1,5 +1,5 @@
 import { all, get, run } from '../db/index.ts';
-import { bad, J, log } from '../lib/util.ts';
+import { AppError, bad, J, log } from '../lib/util.ts';
 import { publish } from '../lib/bus.ts';
 import { simulateMatch, simulator, type SimMatch } from '../providers/simulator.ts';
 import { ingest } from './ingest.ts';
@@ -18,9 +18,12 @@ const nextMatch = (id: string) => seasonMatches(id).find((m) => m.status !== 'co
 const upkeep = (id: string) => { for (const l of all<{ id: string }>('SELECT id FROM leagues WHERE season_id = ?', id)) housekeeping(l.id); };
 const stop = (id: string) => { const t = timers.get(id); if (t) clearTimeout(t); timers.delete(id); };
 
+/** A host can rest simulated matches for a while, for example when a free plan's daily allowance is nearly used. Returns the reason, or null to carry on. */
+export const practiceLimit = { check: (): string | null => null };
 export const practiceView = (seasonId: string) => { const s = season(seasonId); return s.kind === 'practice' ? { ...state(seasonId), clock: s.clock, next: nextMatch(seasonId)?.id ?? null } : null; };
 export function control(leagueId: string, action: 'play' | 'auto' | 'pause' | 'finish_match' | 'finish_round', ballMs?: number) {
   const l = leagueRow(leagueId); const s = season(l.season_id); if (s.kind !== 'practice') throw bad('Only practice seasons can be controlled. Real matches run on their own clock.'); if (l.status === 'complete') throw bad('This practice season is finished.'); if (l.status !== 'active') throw bad('Finish the auction first, then the matches can begin.');
+  if (action !== 'pause') { const why = practiceLimit.check(); if (why) throw new AppError(429, why, 'resting'); }
   const st = state(s.id); if (ballMs) st.ballMs = ballMs; stop(s.id);
   if (action === 'pause') { st.mode = 'idle'; return save(s.id, st); }
   if (action === 'finish_match') { const m = nextMatch(s.id); st.mode = 'idle'; if (m) { finish(m); st.matchId = m.id; } return save(s.id, st); }
@@ -32,7 +35,7 @@ function finish(m: MatchRow) {
 }
 /** Reveal the next event of the live match, then schedule the one after. */
 function step(id: string) {
-  stop(id); const st = state(id); if (st.mode === 'idle' || !st.matchId) return; const m = matchRow(st.matchId); if (!m) return;
+  stop(id); const st = state(id); if (st.mode === 'idle' || !st.matchId) return; if (practiceLimit.check()) { st.mode = 'idle'; return save(id, st); } const m = matchRow(st.matchId); if (!m) return;
   try {
     const x = script(m); let wait = st.ballMs;
     if (m.status === 'upcoming') { clock(id, m.start_at); upkeep(id); ingest(simulator, m.id, [x.opening]); }

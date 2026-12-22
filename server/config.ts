@@ -18,6 +18,8 @@ export const config = {
   admins: (env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   google: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET } : null,
   mail: { resendKey: env.RESEND_API_KEY ?? null, from: env.MAIL_FROM ?? 'Wicket League <no-reply@example.com>' },
+  /** On hosts that allow only a little computing per request, the browser does the slow part of the password check (see web/src/secret.ts). */
+  passwords: { inBrowser: false, cost: 32768 },
   cricket: {
     provider: (env.CRICKET_PROVIDER ?? 'none') as 'none' | 'sportmonks',
     sportmonksToken: env.SPORTMONKS_API_TOKEN ?? null, sportmonksLeague: Number(env.SPORTMONKS_LEAGUE_ID ?? 1), sportmonksSeason: env.SPORTMONKS_SEASON_ID ? Number(env.SPORTMONKS_SEASON_ID) : null,

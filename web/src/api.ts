@@ -10,7 +10,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 export const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: true, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } } });
 export interface User { id: string; email: string; username: string | null; avatar: any; onboarded: boolean; prefs: Record<string, boolean>; admin: boolean; hasPassword: boolean }
 export const useMe = () => { const q = useQuery({ queryKey: ['me'], queryFn: () => api<{ user: User | null }>('/me'), staleTime: 60_000 }); return { user: q.data?.user ?? null, loading: q.isPending }; };
-export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: () => api<{ brand: Brand; google: boolean; dataset: { fetchedAt: string }; feed: any }>('/config'), staleTime: Infinity }).data;
+export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: () => api<{ brand: Brand; google: boolean; passwords?: 'browser' | 'server'; dataset: { fetchedAt: string }; feed: any }>('/config'), staleTime: Infinity }).data;
 let index = new Map<string, Player>();
 export const usePlayers = () => useQuery({ queryKey: ['index'], queryFn: async () => { const r = await api<{ players: Player[] }>('/players/index'); index = new Map(r.players.map((p) => [p.id, p])); return r.players; }, staleTime: Infinity });
 export const P = (id: string): Player => index.get(id) ?? ({ id, name: id, team: 'MI', role: 'BAT', career: [], projection: 0, rating: 50, overseas: false, country: '', season2026: null } as unknown as Player);

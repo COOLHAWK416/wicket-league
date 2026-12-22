@@ -1,0 +1,3 @@
+/** The safety headers server/app.ts sends, shared by the Worker's replies and the pages Cloudflare serves. */
+export const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://accounts.google.com";
+export const HEADERS: Record<string, string> = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': CSP, 'strict-transport-security': 'max-age=31536000' };

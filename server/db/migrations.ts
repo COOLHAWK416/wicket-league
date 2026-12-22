@@ -55,4 +55,6 @@ CREATE INDEX activity_league ON activity(league_id, id);
 CREATE TABLE chat (id INTEGER PRIMARY KEY, league_id TEXT NOT NULL REFERENCES leagues(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, league_id TEXT REFERENCES leagues(id) ON DELETE CASCADE, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, link TEXT, read_at INTEGER, at INTEGER NOT NULL);
 CREATE INDEX notifications_user ON notifications(user_id, id);
-`];
+`,
+// Practice matches count the balls played so far on every ball; without this the count read every event of every match.
+`CREATE INDEX raw_events_match ON raw_events(match_id, type, event_key);`];

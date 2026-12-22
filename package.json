@@ -12,8 +12,12 @@
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "build:pages": "tsc -p tsconfig.json --noEmit && vite build -c vite.pages.config.ts",
     "serve:pages": "node scripts/serve-pages.ts",
+    "build:cloud": "npm run build && vite build -c vite.cloud.config.ts",
+    "dev:cloud": "WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true wrangler dev --port 4104 --var PUBLIC_URL:http://localhost:4104 --persist-to storage/cloud",
+    "deploy:cloud": "npm run build:cloud && WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true wrangler deploy",
     "start": "node server/index.ts",
     "test": "WL_TEST=1 node --test tests/*.test.ts",
+    "test:cloud": "npm run build:cloud && node --test tests/cloud.check.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "data:players": "node scripts/build-player-data.ts",
     "seed:demo": "node scripts/seed-demo.ts --storage=demo",
@@ -40,6 +44,7 @@
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "wrangler": "4.177.0"
   }
 }
