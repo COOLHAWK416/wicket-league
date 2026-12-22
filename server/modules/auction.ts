@@ -193,6 +193,8 @@ export class Room {
 const rooms = new Map<string, Room>();
 export function room(leagueId: string): Room { let r = rooms.get(leagueId); if (!r) rooms.set(leagueId, (r = new Room(leagueId))); if (r.st.status === 'lobby') { r.settings(); r.load(); } return r; }
 export const dropRoom = (id: string) => { rooms.get(id)?.dispose(); rooms.delete(id); };
+/** Forget every room and its timers, for a fresh start of the server in the same process. */
+export const dropAllRooms = () => { for (const id of [...rooms.keys()]) dropRoom(id); };
 /** After a restart nobody could have been bidding, so a running auction comes back paused with its clock intact. */
 export function recoverAuctions(why = 'The server restarted. The commissioner can resume when everyone is back.') { for (const a of all<{ league_id: string; state: string }>('SELECT league_id, state FROM auctions')) { const st = JSON.parse(a.state); if (st.status !== 'live') continue; st.status = 'paused'; st.left = Math.max(8000, st.span ?? 8000); st.endsAt = null; st.pauseReason = why; run('UPDATE auctions SET state = ? WHERE league_id = ?', J(st), a.league_id); log('auction recovered as paused', a.league_id); } }
 

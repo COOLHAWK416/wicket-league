@@ -49,3 +49,5 @@ function step(id: string) {
 }
 export const resumePractice = () => { for (const s of all<{ id: string }>("SELECT id FROM seasons WHERE kind = 'practice'")) if (state(s.id).mode !== 'idle') step(s.id); };
 export const stopPractice = (id: string) => stop(id);
+/** Clear every timer and cached match, for a fresh start of the server in the same process. resumePractice picks them up again. */
+export const forgetPractice = () => { for (const t of timers.values()) clearTimeout(t); timers.clear(); cache.clear(); };
