@@ -10,6 +10,20 @@ test('a whole head-to-head season: nine rounds, playoffs, one champion', async (
   // the total on the board equals the players' own points times their multipliers
   const t = (await host.call('GET', `/leagues/${id}/teams/${l.myTeamId}?period=${l.periods[3].id}`)).data.lineup; assert.equal(r1(t.starters.reduce((n: number, p: any) => n + p.points * p.mult, 0)), t.total); assert.equal(t.starters.filter((p: any) => p.mult === 2).length, 1); assert.equal(t.starters.filter((p: any) => p.mult === 1.5).length, 1); const row = l.standings.find((s: any) => s.teamId === l.myTeamId); assert.equal(row.history[3], t.total); assert.equal(get<any>('SELECT count(*) n FROM notifications WHERE user_id = ?', host.id).n > 8, true);
 });
+test("box scores and the scoreboard: every matchup, each player's week and earlier meetings", async () => {
+  const { host, id, full, go } = await setup(); for (let i = 0; i < 9; i++) await go('finish_round'); const l = await full();
+  const sch = (await host.call('GET', `/leagues/${id}/schedule`)).data; const fin = sch.matchups.find((m: any) => m.stage === 'final');
+  const box = (await host.call('GET', `/leagues/${id}/matchups/${fin.id}`)).data; assert.equal(box.week.length, 1); assert.equal(box.period.stage, 'final');
+  // the two finalists met in the regular season, so that meeting is listed, and only that one
+  assert.equal(box.history.length, 1); const h = box.history[0]; assert.deepEqual([h.home, h.away].sort(), [fin.home, fin.away].sort()); assert.match(h.period, /^Week \d$/);
+  // each starter's points in the box add up to what the period counted for them
+  for (const side of box.sides) for (const x of side.lineup.starters) assert.equal(r1(box.box[x.id].games.reduce((n: number, g: any) => n + g.points, 0)), x.points, `${x.id} adds up`);
+  const ranks = Object.values(box.box).map((b: any) => b.rank); assert.ok(ranks.every((r) => Number.isInteger(r) && r > 0));
+  const week = l.periods[2]; const sb = (await host.call('GET', `/leagues/${id}/scoreboard?period=${week.id}`)).data; assert.equal(sb.period.id, week.id); assert.equal(sb.matchups.length, 4);
+  for (const m of sb.matchups) { assert.ok(m.final); assert.equal(sb.sides[m.home].toPlay, 0); assert.ok(sb.sides[m.home].top); }
+  assert.equal((await host.call('GET', `/leagues/${id}/matchups/nope`)).status, 404);
+  const stranger = await agent(); assert.equal((await stranger.call('GET', `/leagues/${id}/scoreboard`)).status, 403);
+});
 test('lineups lock player by player as matches start', async () => {
   const { host, id, full, go } = await setup(); const l = await full(); const p = l.periods[0]; const url = `/leagues/${id}/teams/${l.myTeamId}`; const shape = async () => { const d = (await host.call('GET', url)).data.lineup; return { d, lineup: { starters: d.starters.map((s: any) => ({ slot: s.slot, id: s.id })), bench: d.bench.map((b: any) => b.id), captain: d.captain, vice: d.vice } }; }; let { d, lineup } = await shape(); const put = (x: any) => host.call('PUT', `/leagues/${id}/lineup`, { periodId: p.id, lineup: x });
   assert.equal((await put({ ...lineup, captain: lineup.vice, vice: lineup.captain })).status, 200); assert.equal((await put({ ...lineup, bench: [] })).status, 422); assert.equal((await put({ ...lineup, captain: lineup.bench[0] })).status, 422); const lockedNow = () => [...d.starters, ...d.bench].filter((x: any) => x.locked); for (let i = 0; i < 4 && !lockedNow().length; i++) { await go('finish_match'); ({ d, lineup } = await shape()); } const locked = lockedNow(); const free = d.starters.filter((x: any) => !x.locked); assert.ok(free.length > 0 && locked.length > 0, `${locked.length} locked`);

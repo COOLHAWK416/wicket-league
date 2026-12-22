@@ -48,4 +48,29 @@ export function matchView(id: string, l: LeagueRow | null, s: ReturnType<typeof 
   const m = matchRow(id)!; const card = cardOf(m); const p = matchPoints(m, s); const own = new Map(l ? all<{ player_id: string; team_id: string }>('SELECT player_id, team_id FROM rosters WHERE league_id = ?', l.id).map((r) => [r.player_id, r.team_id]) : []); const ds = deliveries(id);
   return { match: metaOf(m), card, points: [...p].map(([pid, x]) => ({ id: pid, points: x.total, items: x.items, teamId: own.get(pid) ?? null })).sort((a, b) => b.points - a.points), balls: ds.slice(-60).reverse(), shots: ds.filter((d) => d.shot && d.runsBat > 0).map((d) => ({ i: d.innings, a: d.shot!.angle, r: d.shot!.reach, v: d.runsBat, b: d.batter })), worm: [1, 2].map((n) => { let t = 0; const out: number[] = [0]; let ov = 0; for (const d of ds.filter((x) => x.innings === n)) { while (d.over > ov) { out.push(t); ov++; } t += d.runsBat + d.extraRuns; } if (ds.some((x) => x.innings === n)) out.push(t); return out; }), corrections: get<{ n: number }>('SELECT count(*) n FROM corrections WHERE match_id = ?', id)!.n };
 }
+/** Season form for the players in a matchup: average, rank within their role, and what each did in this period's matches. */
+function boxFor(ids: string[], l: LeagueRow, s: ReturnType<typeof settingsOf>, ms: MatchRow[]) {
+  const tot = seasonTotals(l.season_id, s); const rank = new Map<string, number>();
+  for (const role of ['WK', 'BAT', 'AR', 'BOWL']) players.filter((x) => x.role === role).map((x) => ({ id: x.id, v: tot.get(x.id)?.points ?? -1, pr: x.projection })).sort((a, b) => b.v - a.v || b.pr - a.pr).forEach((x, i) => rank.set(x.id, i + 1));
+  const played = ms.filter((m) => m.status !== 'upcoming' && m.status !== 'delayed');
+  return Object.fromEntries(ids.map((id) => { const x = tot.get(id); const team = playerById.get(id)?.team; const games = played.filter((m) => m.home === team || m.away === team).flatMap((m) => { const g = matchPoints(m, s).get(id); return g && (g.line.xi || g.line.impact) ? [{ matchId: m.id, vs: m.home === team ? m.away : m.home, points: g.total, items: g.items, line: g.line }] : []; });
+    return [id, { rank: rank.get(id) ?? null, avg: x ? r1(x.points / x.matches) : null, matches: x?.matches ?? 0, games }]; }));
+}
+/** A head-to-head box score: both sides, every other matchup that week, and earlier meetings. */
+export function matchupDetail(leagueId: string, mid: string, u: UserRow) {
+  const { league: l, settings: s } = access(leagueId, u.id); const m = get<MatchupRow>('SELECT * FROM matchups WHERE id = ? AND league_id = ?', mid, leagueId); if (!m) return null;
+  const ps = periodsOf(leagueId); const p = ps.find((x) => x.id === m.period_id)!; const sides = [m.home, m.away].map((id) => (id ? teamDetail(leagueId, id, u, p.id) : null));
+  const ids = sides.flatMap((x) => (x?.lineup ? [...x.lineup.starters.map((y) => y.id), ...x.lineup.bench.map((y) => y.id)] : []));
+  const names = new Map(ps.map((x) => [x.id, x.name]));
+  const history = m.home && m.away ? all<MatchupRow>('SELECT x.* FROM matchups x JOIN periods p ON p.id = x.period_id WHERE x.league_id = ? AND x.id <> ? AND x.final = 1 AND ((x.home = ? AND x.away = ?) OR (x.home = ? AND x.away = ?)) ORDER BY p.idx', leagueId, m.id, m.home, m.away, m.away, m.home).map((x) => ({ ...matchupView(x), period: names.get(x.period_id) })) : [];
+  return { matchup: matchupView(m), period: periodView(p), captainX: s.captainX, viceX: s.viceX, sides, week: matchups(leagueId, p.id), history, box: boxFor(ids, l, s, periodMatches(p.id)) };
+}
+/** Every matchup in one period, with who is still to play and each side's best scorer so far. */
+export function scoreboard(leagueId: string, u: UserRow, periodId?: string) {
+  const { league: l, settings: s } = access(leagueId, u.id); const ps = periodsOf(leagueId); const p = ps.find((x) => x.id === periodId) ?? currentPeriod(leagueId); if (!p) return { period: null, matchups: [], sides: {} };
+  const ms = periodMatches(p.id); const on = l.status === 'active' || l.status === 'complete'; const sides: Record<string, { playing: number; toPlay: number; left: number; top: { id: string; points: number } | null }> = {};
+  if (on) for (const t of teamsOf(leagueId)) { const r = teamPeriod(t, p, s, ms); const top = r.starters.filter((x) => x.state !== 'upcoming' && x.state !== 'none').toSorted((a, b) => b.counted - a.counted)[0];
+    sides[t.id] = { playing: r.starters.filter((x) => x.state === 'live').length, toPlay: r.starters.filter((x) => x.state === 'upcoming').length, left: r.starters.reduce((n, x) => n + x.matches.filter((g) => g.status === 'upcoming' || g.status === 'delayed').length, 0), top: top ? { id: top.id, points: top.counted } : null }; }
+  return { period: periodView(p), matchups: matchups(leagueId, p.id), sides };
+}
 export { leaders, leagueRow, type MatchRow };
