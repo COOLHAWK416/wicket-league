@@ -39,6 +39,14 @@ export function createPractice(seed = Math.floor(Math.random() * 2 ** 31)): stri
   return id;
 }
 
+/**
+ * IPL playoff matches: qualifiers, the eliminator and the final. Fantasy seasons end with the league stage,
+ * because in the playoffs only four franchises play and a fantasy final would turn on whose players were knocked out.
+ */
+export const iplPlayoff = (stage: string) => /qualif|elimin|final|play-?off|semi/i.test(stage);
+/** Before fixtures are published, the IPL playoffs are taken to fill the season's last week, as they did in 2023 and 2024. */
+export const PLAYOFF_WEEK = 7 * 864e5;
+
 export interface MatchRow { id: string; season_id: string; external_id: string | null; number: number; stage: string; home: string; away: string; venue: string | null; start_at: number; status: MatchMeta['status']; toss: string | null; lineups: string | null; target: number | null; result: string | null; winner: string | null; note: string | null; card: string | null; updated_at: number }
 export const matchRow = (id: string) => get<MatchRow>('SELECT * FROM matches WHERE id = ?', id);
 export const seasonMatches = (id: string) => all<MatchRow>('SELECT * FROM matches WHERE season_id = ? ORDER BY start_at, number', id);

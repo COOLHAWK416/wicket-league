@@ -5,7 +5,7 @@ import { DEFAULTS, rosterSize, settingsProblems } from '../../shared/rules.ts';
 import type { LeagueSettings, SquadPlayer } from '../../shared/types.ts';
 import { asSquad, pool } from './players.ts';
 import { notify, notifyLeague, record } from './notify.ts';
-import { createPractice, istDay, istWeek, now, REAL, season, seasonMatches } from './seasons.ts';
+import { createPractice, iplPlayoff, istDay, istWeek, now, PLAYOFF_WEEK, REAL, season, seasonMatches } from './seasons.ts';
 
 export interface Crest { shape: 'shield' | 'round' | 'hex' | 'pennant'; a: string; b: string; mark: string }
 export interface LeagueRow { id: string; name: string; crest: string; commissioner: string; privacy: 'private' | 'public'; code: string; season_id: string; status: 'forming' | 'auction' | 'active' | 'complete'; settings: string; champion: string | null; created_at: number }
@@ -103,10 +103,10 @@ export function updateLeague(leagueId: string, patch: { name?: string; privacy?:
 /** Scoring periods and the fixture list. Safe to call again and again until the first ball. */
 export function rebuild(leagueId: string) {
   const l = leagueRow(leagueId); const s = settingsOf(l); if (periodsOf(leagueId).some((p) => p.status !== 'upcoming')) return;
-  const se = season(l.season_id); const ms = seasonMatches(l.season_id).filter((m) => m.status !== 'abandoned');
+  const se = season(l.season_id); const ms = seasonMatches(l.season_id).filter((m) => m.status !== 'abandoned' && !iplPlayoff(m.stage));
   type P = { name: string; from: number; to: number; ids: string[] }; const ps: P[] = [];
   if (!ms.length || s.periodMode === 'week') {
-    const label = 'Week'; for (let w = istWeek(se.starts_at); w <= se.ends_at; w += 7 * 864e5) { const ids = ms.filter((m) => m.start_at >= w && m.start_at < w + 7 * 864e5).map((m) => m.id); if (!ms.length || ids.length) ps.push({ name: `${label} ${ps.length + 1}`, from: w, to: w + 7 * 864e5 - 1, ids }); }
+    const label = 'Week'; const last = se.ends_at - (!ms.length && se.kind === 'real' ? PLAYOFF_WEEK : 0); for (let w = istWeek(se.starts_at); w <= last; w += 7 * 864e5) { const ids = ms.filter((m) => m.start_at >= w && m.start_at < w + 7 * 864e5).map((m) => m.id); if (!ms.length || ids.length) ps.push({ name: `${label} ${ps.length + 1}`, from: w, to: w + 7 * 864e5 - 1, ids }); }
   } else if (s.periodMode === 'matchday') {
     for (const m of ms) { const d = istDay(m.start_at); const last = ps.at(-1); if (last && istDay(last.from) === d) { last.ids.push(m.id); last.to = m.start_at + 4 * 36e5; } else ps.push({ name: `Matchday ${ps.length + 1}`, from: m.start_at, to: m.start_at + 4 * 36e5, ids: [m.id] }); }
   } else for (let i = 0; i < ms.length; i += s.matchesPerRound) { const part = ms.slice(i, i + s.matchesPerRound); ps.push({ name: `Round ${ps.length + 1}`, from: part[0].start_at, to: part.at(-1)!.start_at + 4 * 36e5, ids: part.map((m) => m.id) }); }
@@ -132,3 +132,6 @@ export function deleteLeague(leagueId: string) {
   publish(`league:${leagueId}`, 'deleted', {});
 }
 export const rosterTarget = (s: LeagueSettings) => rosterSize(s);
+
+// Once: fantasy weeks used to run on into the IPL playoffs. Real-season leagues that have not started get the new calendar.
+if (!get("SELECT 1 FROM app_config WHERE key = 'weeks_before_ipl_playoffs'")) { for (const r of all<{ id: string }>("SELECT id FROM leagues WHERE season_id = ? AND status <> 'complete'", REAL)) rebuild(r.id); run("INSERT INTO app_config VALUES ('weeks_before_ipl_playoffs', '1')"); }
