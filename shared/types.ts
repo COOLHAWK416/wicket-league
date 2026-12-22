@@ -65,7 +65,8 @@ export type Format = 'h2h' | 'points' | 'custom';
 export interface LeagueSettings {
   managers: number;
   lineup: Record<Slot, number>; bench: number;
-  purse: number; minBid: number; increment: number;
+  /** Amounts are in lakhs when the currency is rupees. An increment of 0 means IPL-style steps that grow with the price. */
+  currency: 'inr' | 'credits'; purse: number; minBid: number; increment: number;
   maxPerFranchise: number; maxOverseas: number; maxOverseasXI: number;
   roleLimits: Record<Role, { min: number; max: number }>;
   scoring: ScoringRules; captainX: number; viceX: number;

@@ -57,4 +57,6 @@ CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERE
 CREATE INDEX notifications_user ON notifications(user_id, id);
 `,
 // Practice matches count the balls played so far on every ball; without this the count read every event of every match.
-`CREATE INDEX raw_events_match ON raw_events(match_id, type, event_key);`];
+`CREATE INDEX raw_events_match ON raw_events(match_id, type, event_key);`,
+// Auction money moved to rupees (amounts in lakhs). Leagues made before that keep the credits they were played in.
+`UPDATE leagues SET settings = json_set(settings, '$.currency', 'credits') WHERE json_extract(settings, '$.currency') IS NULL;`];

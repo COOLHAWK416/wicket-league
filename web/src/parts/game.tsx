@@ -6,6 +6,7 @@ import { FR } from '../../../shared/franchises.ts';
 import { overs, total } from '../../../shared/match.ts';
 import { Crest, Fr, Icon } from './art.tsx';
 import { clock, day, pts, Roll, Seg, until, useAct, useNow } from './ui.tsx';
+import { money } from '../../../shared/money.ts';
 
 export const STATUS: Record<string, string> = { upcoming: 'Upcoming', live: 'Live', break: 'Innings break', interrupted: 'Play stopped', delayed: 'Delayed', completed: 'Result', abandoned: 'Abandoned' };
 export function MatchRow({ m, base }: { m: any; base: string }) {
@@ -20,9 +21,9 @@ export function Versus({ a, b, x, y, live, final, winner, big }: { a: any; b: an
   return <><div className="vs">{side(a, x)}<span className="dim">v</span>{b ? side(b, y, true) : <div className="side r"><div className="muted">No opponent this round</div></div>}</div>{b && <div className="share"><i style={{ flexGrow: Math.max(1, live ? x.projected : ax), background: lead === a.id ? 'var(--lime)' : 'var(--line-2)' }} /><i style={{ flexGrow: Math.max(1, live ? y.projected : by), background: lead === b.id ? 'var(--lime)' : 'var(--line-2)' }} /></div>}</>;
 }
 /** One line of league history, in words. */
-export function Story({ a, teams }: { a: any; teams: any[] }) {
+export function Story({ a, teams, s }: { a: any; teams: any[]; s?: any }) {
   const t = (id: string) => <span className="b">{teams.find((x) => x.id === id)?.name ?? 'A former team'}</span>; const p = (id: string) => <span className="b">{P(id).name}</span>; const and = (ids: string[]) => ids.map((x, i) => <span key={x}>{i > 0 && (i === ids.length - 1 ? ' and ' : ', ')}{p(x)}</span>); const d = a.data;
-  const S: Record<string, any> = { created: <>League created</>, joined: <>{t(a.teamId)} joined</>, settings: <>The commissioner changed the settings</>, auction_start: <>The auction started</>, auction_end: <>The auction finished</>, reauction: <>{d.count} unsold players go back in</>, sold: <>{t(a.teamId)} bought {p(d.playerId)} for <span className="gold b">{d.price}</span></>, period_start: <>{d.period} started</>, result: d.a === d.b ? <>{t(d.home)} and {t(d.away)} tied, {pts(d.a ?? 0)} each</> : <>{t(a.teamId)} beat {t(a.teamId === d.home ? d.away : d.home)}, {pts(Math.max(d.a, d.b))} to {pts(Math.min(d.a, d.b))}</>, result_changed: <>A scoring correction changed a {d.period} result</>, playoffs: <>The line-up for the {String(d.stage).toLowerCase()} is decided</>, champion: <>{t(a.teamId)} won the league</>, trade: <>{t(a.teamId)} sent {and(d.give ?? [])} to {t(d.to)} for {and(d.get ?? [])}</>, add: <>{t(a.teamId)} signed {p(d.playerId)}{d.bid ? <> for {d.bid}</> : null}{d.drop ? <>, dropping {p(d.drop)}</> : null}</>, drop: <>{t(a.teamId)} dropped {p(d.playerId)}</> };
+  const S: Record<string, any> = { created: <>League created</>, joined: <>{t(a.teamId)} joined</>, settings: <>The commissioner changed the settings</>, auction_start: <>The auction started</>, auction_end: <>The auction finished</>, reauction: <>{d.count} unsold players go back in</>, sold: <>{t(a.teamId)} bought {p(d.playerId)} for <span className="gold b">{s ? money(d.price, s) : d.price}</span></>, period_start: <>{d.period} started</>, result: d.a === d.b ? <>{t(d.home)} and {t(d.away)} tied, {pts(d.a ?? 0)} each</> : <>{t(a.teamId)} beat {t(a.teamId === d.home ? d.away : d.home)}, {pts(Math.max(d.a, d.b))} to {pts(Math.min(d.a, d.b))}</>, result_changed: <>A scoring correction changed a {d.period} result</>, playoffs: <>The line-up for the {String(d.stage).toLowerCase()} is decided</>, champion: <>{t(a.teamId)} won the league</>, trade: <>{t(a.teamId)} sent {and(d.give ?? [])} to {t(d.to)} for {and(d.get ?? [])}</>, add: <>{t(a.teamId)} signed {p(d.playerId)}{d.bid ? <> for {d.bid}</> : null}{d.drop ? <>, dropping {p(d.drop)}</> : null}</>, drop: <>{t(a.teamId)} dropped {p(d.playerId)}</> };
   return <>{S[a.type] ?? a.type}</>;
 }
 /** Commissioner controls for simulated matches. */

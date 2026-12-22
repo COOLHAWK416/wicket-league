@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ROLE_NAME, type Role, type Slot } from '../../../shared/types.ts';
+import { ROLE_NAME, type LeagueSettings, type Role, type Slot } from '../../../shared/types.ts';
+import { money, stepAt } from '../../../shared/money.ts';
 import { P } from '../api.ts';
 import { live } from '../live.ts';
 import { Fr, Icon, Mark, Oval } from './art.tsx';
@@ -39,6 +40,11 @@ export function Stepper({ v, set, min = 0, max = 999, step = 1, label, disabled 
   const [raw, setRaw] = useState<string | null>(null); const fit = (n: number) => Math.min(max, Math.max(min, n)); const nice = (n: number) => Math.round(n * 100) / 100;
   return <div className="stepper"><button type="button" aria-label={`Lower ${label}`} disabled={disabled || v <= min} onClick={() => set(fit(nice(v - step)))}>−</button><input aria-label={label} inputMode="decimal" type="number" disabled={disabled} value={raw ?? v} onChange={(e) => setRaw(e.target.value)} onBlur={() => { if (raw !== null && raw !== '' && !Number.isNaN(Number(raw))) set(fit(Number(raw))); setRaw(null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /><button type="button" aria-label={`Raise ${label}`} disabled={disabled || v >= max} onClick={() => set(fit(nice(v + step)))}>+</button></div>;
 }
+/** Picks an amount of auction money: shown as ₹ lakh or crore in rupee leagues. Without a fixed step it follows the IPL ladder. */
+export function MoneyStepper({ v, set, min, max, step, s, label }: { v: number; set: (n: number) => void; min: number; max: number; step?: number; s: Pick<LeagueSettings, 'currency' | 'increment'>; label: string }) {
+  const up = (n: number) => n + (step ?? stepAt(n, s)); const down = (n: number) => n - (step ?? stepAt(n - 1, s)); const fit = (n: number) => Math.min(max, Math.max(min, n));
+  return <div className="stepper money"><button type="button" aria-label={`Lower ${label}`} disabled={v <= min} onClick={() => set(fit(down(v)))}>−</button><output aria-label={label} aria-live="polite">{money(v, s)}</output><button type="button" aria-label={`Raise ${label}`} disabled={v >= max} onClick={() => set(fit(up(v)))}>+</button></div>;
+}
 export const SetRow = ({ t, hint, children }: { t: string; hint?: ReactNode; children: ReactNode }) => <div className="setrow"><div><div className="b">{t}</div>{hint && <div className="muted small">{hint}</div>}</div>{children}</div>;
 
 // ---- display
@@ -51,15 +57,15 @@ export const SLOT_SHORT: Record<Slot, string> = { WK: 'Keeper', BAT: 'Batter', A
 
 /** The one way a player appears in a list: franchise chip, name, role and team. */
 export function Pl({ id, sub, onClick, s = 36 }: { id: string; sub?: ReactNode; onClick?: () => void; s?: number }) {
-  const p = P(id); const inner = <><Fr t={p.team} s={s} /><span className="grow"><span className="nm cut" style={{ display: 'block' }}>{p.name}</span><span className="sub">{sub ?? <><span className="nowrap">{ROLE_NAME[p.role]}</span>{p.overseas && <span title={p.country} className="nowrap"><Icon n="plane" s={13} /></span>}</>}</span></span></>;
+  const p = P(id); const inner = <><Fr t={p.team} s={s} /><span className="grow"><span className="nmrow"><span className="nm cut">{p.name}</span>{p.overseas && <span className="os" title={`Overseas player (${p.country})`} aria-label="overseas"><Icon n="plane" s={12} /></span>}</span><span className="sub">{sub ?? <span className="nowrap">{ROLE_NAME[p.role]}</span>}</span></span></>;
   return onClick ? <button type="button" className="pl grow" onClick={onClick}>{inner}</button> : <span className="pl grow">{inner}</span>;
 }
 export const Ball = ({ b, fresh }: { b: string; fresh?: boolean }) => <span className={`ball ${b === 'W' ? 'w' : b === '4' ? 'x4' : b === '6' ? 'x6' : b === '0' ? 'dot' : /[a-z]/.test(b) ? 'e' : ''} ${fresh ? 'new' : ''}`}>{b === '0' ? '•' : b}</span>;
 
 /** Counts towards its value; the final number is always exact. */
-export function Roll({ v, dp = 1 }: { v: number; dp?: number }) {
+export function Roll({ v, dp = 1, fmt }: { v: number; dp?: number; fmt?: (n: number) => string }) {
   const [x, set] = useState(v); const from = useRef(v); useEffect(() => { const a = from.current; from.current = v; if (a === v || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) { set(v); return; } let f = 0; const t0 = performance.now(); const go = (t: number) => { const k = Math.min(1, (t - t0) / 500); set(k === 1 ? v : a + (v - a) * (1 - (1 - k) ** 3)); if (k < 1) f = requestAnimationFrame(go); }; f = requestAnimationFrame(go); const end = setTimeout(() => set(v), 700); return () => { cancelAnimationFrame(f); clearTimeout(end); }; }, [v]);
-  return <span className="num">{x.toFixed(Number.isInteger(v) && dp === 0 ? 0 : dp)}</span>;
+  return <span className="num">{fmt ? fmt(x === v ? v : Math.round(x)) : x.toFixed(Number.isInteger(v) && dp === 0 ? 0 : dp)}</span>;
 }
 /** Re-render on a steady tick while something is counting down. */
 export function useNow(ms = 1000, on = true) { const [, set] = useState(0); useEffect(() => { if (!on) return; const t = setInterval(() => set((n) => n + 1), ms); return () => clearInterval(t); }, [ms, on]); return live.now(); }

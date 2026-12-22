@@ -1,10 +1,11 @@
 import { ROLES, SLOTS, ROLE_NAME, type LeagueSettings, type Lineup, type Role, type Slot, type SquadPlayer } from './types.ts';
 import { STANDARD } from './scoring.ts';
+import { money, roundMoney } from './money.ts';
 
 export const DEFAULTS: LeagueSettings = {
   managers: 8,
   lineup: { WK: 1, BAT: 3, AR: 2, BOWL: 3, FLEX: 2 }, bench: 4,
-  purse: 1000, minBid: 1, increment: 1,
+  currency: 'inr', purse: 12_000, minBid: 30, increment: 0, // ₹120 crore each, bids from ₹30 lakh, IPL steps
   maxPerFranchise: 4, maxOverseas: 6, maxOverseasXI: 4,
   roleLimits: { WK: { min: 1, max: 4 }, BAT: { min: 3, max: 7 }, AR: { min: 2, max: 6 }, BOWL: { min: 3, max: 7 } },
   scoring: STANDARD, captainX: 2, viceX: 1.5, impactPlayers: 'full', autoSubs: false,
@@ -31,7 +32,7 @@ export function settingsProblems(s: LeagueSettings, pool?: SquadPlayer[]): strin
     if (s.roleLimits[r].min > s.roleLimits[r].max) out.push(`${ROLE_NAME[r]}: the minimum is above the maximum.`);
     if (s.roleLimits[r].min < s.lineup[r]) out.push(`${ROLE_NAME[r]}: the lineup starts ${s.lineup[r]}, so the squad minimum must be at least ${s.lineup[r]}.`);
   }
-  if (s.purse < size * s.minBid) out.push(`A purse of ${s.purse} cannot buy ${size} players at the minimum bid of ${s.minBid}.`);
+  if (s.purse < size * s.minBid) out.push(`A purse of ${money(s.purse, s)} cannot buy ${size} players at the lowest bid of ${money(s.minBid, s)}.`);
   if (s.auction.resetSeconds > s.auction.bidSeconds) out.push('The late-bid reset cannot be longer than the bid timer.');
   if (s.playoffs.teams > s.managers) out.push('There are more playoff places than managers.');
   if (pool) {
@@ -133,5 +134,5 @@ export function valuations(pool: { id: string; role: Role; projection: number; r
     for (const p of list) over.set(p.id, Math.max(0, metric(p) - base) ** 1.45);
   }
   const sum = [...over.values()].reduce((a, b) => a + b, 0) || 1;
-  return new Map(pool.map((p) => [p.id, Math.max(s.minBid, Math.round(s.minBid + ((over.get(p.id) ?? 0) / sum) * cash))]));
+  return new Map(pool.map((p) => [p.id, Math.max(s.minBid, roundMoney(s.minBid + ((over.get(p.id) ?? 0) / sum) * cash, s))]));
 }
