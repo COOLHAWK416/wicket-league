@@ -39,11 +39,7 @@ export function createPractice(seed = Math.floor(Math.random() * 2 ** 31)): stri
   return id;
 }
 
-/**
- * IPL playoff matches: qualifiers, the eliminator and the final. Fantasy seasons end with the league stage,
- * because in the playoffs only four franchises play and a fantasy final would turn on whose players were knocked out.
- */
-export const iplPlayoff = (stage: string) => /qualif|elimin|final|play-?off|semi/i.test(stage);
+export { iplPlayoff } from './stage.ts';
 /** Before fixtures are published, the IPL playoffs are taken to fill the season's last week, as they did in 2023 and 2024. */
 export const PLAYOFF_WEEK = 7 * 864e5;
 

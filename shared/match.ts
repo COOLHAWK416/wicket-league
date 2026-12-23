@@ -1,4 +1,4 @@
-import type { BatRow, BowlRow, Delivery, InningsCard, MatchCard, MatchMeta, StatLine } from './types.ts';
+import type { BatRow, BowlRow, Delivery, InningsCard, MatchCard, MatchMeta, Sheet, StatLine } from './types.ts';
 import { emptyLine } from './scoring.ts';
 
 /** Runs charged to the bowler for one delivery. */
@@ -33,7 +33,7 @@ export function buildMatch(meta: MatchMeta, deliveries: Delivery[]): { card: Mat
     const balls = list.filter((d) => d.innings === n); const batting = n % 2 === 1 ? firstBat : other(firstBat);
     const bat = new Map<string, BatRow>(); const bowl = new Map<string, BowlRow>();
     const b = (id: string) => { let r = bat.get(id); if (!r) { bat.set(id, (r = { id, runs: 0, balls: 0, fours: 0, sixes: 0, out: null, on: false })); st(id).batted = true; } return r; };
-    const w = (id: string) => { let r = bowl.get(id); if (!r) bowl.set(id, (r = { id, balls: 0, maidens: 0, runs: 0, wickets: 0, dots: 0 })); return r; };
+    const w = (id: string) => { let r = bowl.get(id); if (!r) bowl.set(id, (r = { id, balls: 0, maidens: 0, runs: 0, wickets: 0, dots: 0 })); return r as BowlRow & { dots: number }; };
     const card: InningsCard = { n, batting, bowling: other(batting), runs: 0, wickets: 0, balls: 0, extras: 0, bat: [], bowl: [], fow: [], overs: [], closed: false };
     for (const d of balls) {
       const bt = b(d.batter); if (d.nonStriker) b(d.nonStriker); const bw = w(d.bowler); const sb = st(d.batter), sw = st(d.bowler);
@@ -71,17 +71,53 @@ export function buildMatch(meta: MatchMeta, deliveries: Delivery[]): { card: Mat
     innings.push(card);
   }
   for (const c of innings) if (innings.some((x) => x.n > c.n)) { c.closed = true; for (const r of c.bat) r.on = false; }
+  return { card: { innings, striker, nonStriker, bowler, ...chase(meta, innings) }, stats };
+}
+
+/** Rates, target and how far through the match is, from the innings so far. */
+function chase(meta: MatchMeta, innings: InningsCard[]): Pick<MatchCard, 'runRate' | 'requiredRate' | 'target' | 'ballsLeft' | 'progress'> {
   const cur = innings.at(-1); const target = innings.length ? (meta.target ?? innings[0].runs + 1) : null; const chasing = !!cur && cur.n === 2;
   const left = cur ? Math.max(0, 120 - cur.balls) : null;
   const done = meta.status === 'completed' || meta.status === 'abandoned';
-  const card: MatchCard = {
-    innings, striker, nonStriker, bowler, runRate: cur && cur.balls ? (cur.runs / cur.balls) * 6 : 0,
+  return {
+    runRate: cur && cur.balls ? (cur.runs / cur.balls) * 6 : 0,
     requiredRate: chasing && target && left ? Math.max(0, ((target - cur!.runs) / left) * 6) : null, target: chasing || (cur?.closed && cur.n === 1) ? target : null, ballsLeft: left,
     progress: done ? 1 : !cur ? 0 : Math.min(0.99, ((cur.n - 1) * 120 + (cur.closed ? 120 : Math.max(cur.balls, cur.wickets * 12))) / 240),
   };
-  return { card, stats };
 }
-const describe = (d: Delivery): string => { const w = d.wicket!; const f = w.fielders.map((x) => x.id).join('/'); return `${w.kind}|${f}|${['runout', 'retired', 'other'].includes(w.kind) ? '' : d.bowler}`; };
+
+/**
+ * The same card and stat lines from a published scorecard, for feeds that do not send every ball. What the
+ * scorecard leaves out stays out: no dot balls, and a player counts as having played once they bat, bowl
+ * or have a hand in a wicket.
+ */
+export function buildSheet(meta: MatchMeta, sheet: Sheet): { card: MatchCard; stats: Map<string, StatLine> } {
+  const stats = new Map<string, StatLine>();
+  const st = (id: string) => { let s = stats.get(id); if (!s) stats.set(id, (s = emptyLine())); if (!s.impact) s.xi = true; return s; };
+  for (const team of Object.values(meta.lineups ?? {})) { for (const id of team.xi) st(id); for (const id of team.impact) Object.assign(st(id), { xi: false, impact: true }); }
+  const other = (t: string) => (t === meta.home ? meta.away : meta.home); const now = sheet.latest ?? sheet.totals;
+  const innings = now.map((tot, k): InningsCard => {
+    const x = sheet.innings.find((i) => i.batting === tot.batting); const was = sheet.totals.find((i) => i.batting === tot.batting); const later = k < now.length - 1;
+    const closed = later || tot.wickets >= 10 || tot.balls >= 120 || (k === 1 && tot.runs > now[0].runs) || meta.status === 'completed' || meta.status === 'abandoned';
+    for (const b of x?.bat ?? []) {
+      const s = st(b.id); s.batted = true; s.runs += b.runs; s.balls += b.balls; s.fours += b.fours; s.sixes += b.sixes; if (!b.out) continue;
+      s.dismissal = b.out.kind; if (b.out.kind !== 'retired') s.out = true; const f = b.out.fielders;
+      if (b.out.bowler && (b.out.kind === 'bowled' || b.out.kind === 'lbw')) st(b.out.bowler).lbwBowled++;
+      if (b.out.kind === 'caught' && f[0]) st(f[0]).catches++;
+      if (b.out.kind === 'stumped' && f[0]) st(f[0]).stumpings++;
+      if (b.out.kind === 'runout') { if (f.length === 1) st(f[0]).runOutDirect++; else for (const id of f) st(id).runOutAssist++; }
+    }
+    for (const b of x?.bowl ?? []) { const s = st(b.id); s.bowled += b.balls; s.conceded += b.runs; s.wickets += b.wickets; s.maidens += b.maidens; s.wides += b.wides; s.noBalls += b.noBalls; }
+    return {
+      n: k + 1, batting: tot.batting, bowling: other(tot.batting), runs: tot.runs, wickets: tot.wickets, balls: tot.balls, extras: Math.max(0, (was?.runs ?? 0) - (x?.bat ?? []).reduce((n, b) => n + b.runs, 0)),
+      bat: (x?.bat ?? []).map((b) => ({ id: b.id, runs: b.runs, balls: b.balls, fours: b.fours, sixes: b.sixes, on: !b.out && !closed, out: b.out ? line(b.out.kind, b.out.fielders, b.out.bowler) : null })),
+      bowl: (x?.bowl ?? []).map((b) => ({ id: b.id, balls: b.balls, maidens: b.maidens, runs: b.runs, wickets: b.wickets, dots: null })), fow: [], overs: [], closed,
+    };
+  });
+  return { card: { innings, striker: null, nonStriker: null, bowler: null, ...chase(meta, innings), sheet: true }, stats };
+}
+const line = (kind: string, fielders: string[], bowler: string | null) => `${kind}|${fielders.join('/')}|${['runout', 'retired', 'other'].includes(kind) ? '' : bowler ?? ''}`;
+const describe = (d: Delivery): string => line(d.wicket!.kind, d.wicket!.fielders.map((x) => x.id), d.bowler);
 export const overs = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
 /** 173/6, or just 173 when all out, as scoreboards show it. */
 export const total = (i: { runs: number; wickets: number }) => (i.wickets >= 10 ? `${i.runs}` : `${i.runs}/${i.wickets}`);

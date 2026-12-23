@@ -15,7 +15,7 @@ import * as A from '../modules/auction.ts';
 import * as M from '../modules/market.ts';
 import * as V from './views.ts';
 import { control, stopPractice } from '../modules/practice.ts';
-import { feed, nudge } from '../modules/feed.ts';
+import { feed, feedDetail, nudge } from '../modules/feed.ts';
 import { dataset, playerById, players } from '../modules/players.ts';
 import { activity, listNotifications, record } from '../modules/notify.ts';
 import { matchRow, REAL, seasonMatches, brief } from '../modules/seasons.ts';
@@ -124,7 +124,7 @@ export function routes(app: FastifyInstance) {
 
   // ---- admin and provider webhook
   app.put('/api/admin/brand', (r) => { const u = me(r); if (!u.is_admin) throw nope(); const b = body(z.object({ name: z.string().trim().min(2).max(30), short: z.string().trim().min(1).max(3), headline: z.string().trim().min(3).max(60), subtitle: z.string().trim().max(90), support: z.string().trim().max(120), lime: hex, gold: hex }).partial(), r); const next = { ...brand(), ...b }; run("INSERT INTO app_config VALUES ('brand', ?) ON CONFLICT DO UPDATE SET value = excluded.value", J(next)); publish('ticker', 'brand', next); return { brand: next }; });
-  app.get('/api/admin/feed', (r) => { if (!me(r).is_admin) throw nope(); return { feed: { ...feed }, rejected: all<any>("SELECT e.id, e.match_id, e.event_key, e.error, e.received_at FROM raw_events e WHERE state = 'rejected' ORDER BY id DESC LIMIT 30"), corrections: get<{ n: number }>('SELECT count(*) n FROM corrections')!.n, events: get<{ n: number }>('SELECT count(*) n FROM raw_events')!.n }; });
+  app.get('/api/admin/feed', (r) => { if (!me(r).is_admin) throw nope(); return { feed: { ...feed }, detail: feedDetail(), rejected: all<any>("SELECT e.id, e.match_id, e.event_key, e.error, e.received_at FROM raw_events e WHERE state = 'rejected' ORDER BY id DESC LIMIT 30"), corrections: get<{ n: number }>('SELECT count(*) n FROM corrections')!.n, events: get<{ n: number }>('SELECT count(*) n FROM raw_events')!.n }; });
   app.post('/api/webhooks/cricket', strict(120), (r) => { const key = config.cricket.webhookSecret; if (!key) throw missing(); const sig = Buffer.from(String(r.headers['x-signature'] ?? ''), 'hex'); const want = createHmac('sha256', key).update(J(r.body ?? {})).digest(); if (sig.length !== want.length || !timingSafeEqual(sig, want)) throw nope('Bad signature.'); return { ok: nudge(String((r.body as any)?.match_id ?? '')) }; });
   void record;
 }

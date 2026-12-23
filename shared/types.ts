@@ -48,7 +48,8 @@ export interface MatchMeta {
 }
 
 export interface BatRow { id: string; runs: number; balls: number; fours: number; sixes: number; out: string | null; on: boolean }
-export interface BowlRow { id: string; balls: number; maidens: number; runs: number; wickets: number; dots: number }
+/** Dots are null when the feed does not say. */
+export interface BowlRow { id: string; balls: number; maidens: number; runs: number; wickets: number; dots: number | null }
 export interface InningsCard {
   n: number; batting: string; bowling: string; runs: number; wickets: number; balls: number; extras: number;
   bat: BatRow[]; bowl: BowlRow[]; fow: { runs: number; wicket: number; id: string; balls: number }[];
@@ -57,7 +58,22 @@ export interface InningsCard {
 export interface MatchCard {
   innings: InningsCard[]; striker: string | null; nonStriker: string | null; bowler: string | null; runRate: number; requiredRate: number | null; target: number | null;
   ballsLeft: number | null; progress: number;
+  /** Built from a published scorecard, not from every ball: no overs, fall of wickets or dot balls. */
+  sheet?: true;
 }
+
+/**
+ * A scorecard as a feed publishes it, for feeds that do not send every ball. A person we could not match to
+ * one of our players keeps the feed's spelling as "?Name": shown on the scorecard, never scored.
+ */
+export interface SheetInnings {
+  batting: string;
+  bat: { id: string; runs: number; balls: number; fours: number; sixes: number; out: { kind: WicketKind; bowler: string | null; fielders: string[] } | null }[];
+  bowl: { id: string; balls: number; maidens: number; runs: number; wickets: number; wides: number; noBalls: number }[];
+}
+export interface InningsTotal { batting: string; runs: number; wickets: number; balls: number }
+/** `latest` is a newer team score than the player rows, from a feed's cheaper summary. */
+export interface Sheet { innings: SheetInnings[]; totals: InningsTotal[]; latest?: InningsTotal[] | null }
 
 export interface SquadPlayer { id: string; role: Role; team: string; overseas: boolean }
 

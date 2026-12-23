@@ -59,4 +59,6 @@ CREATE INDEX notifications_user ON notifications(user_id, id);
 // Practice matches count the balls played so far on every ball; without this the count read every event of every match.
 `CREATE INDEX raw_events_match ON raw_events(match_id, type, event_key);`,
 // Auction money moved to rupees (amounts in lakhs). Leagues made before that keep the credits they were played in.
-`UPDATE leagues SET settings = json_set(settings, '$.currency', 'credits') WHERE json_extract(settings, '$.currency') IS NULL;`];
+`UPDATE leagues SET settings = json_set(settings, '$.currency', 'credits') WHERE json_extract(settings, '$.currency') IS NULL;`,
+// For feeds that publish scorecards instead of every ball: the scorecard in force, and a newer team score if there is one.
+`CREATE TABLE sheets (match_id TEXT PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE, data TEXT, at INTEGER, score TEXT, score_at INTEGER);`];

@@ -21,9 +21,10 @@ export const config = {
   /** On hosts that allow only a little computing per request, the browser does the slow part of the password check (see web/src/secret.ts). */
   passwords: { inBrowser: false, cost: 32768 },
   cricket: {
-    provider: (env.CRICKET_PROVIDER ?? 'none') as 'none' | 'sportmonks',
+    provider: (env.CRICKET_PROVIDER ?? 'none') as 'none' | 'sportmonks' | 'cricketdata', season: 2027,
+    cricketdataKey: env.CRICKETDATA_API_KEY ?? null, cricketdataSeries: env.CRICKETDATA_SERIES_ID ?? null,
     sportmonksToken: env.SPORTMONKS_API_TOKEN ?? null, sportmonksLeague: Number(env.SPORTMONKS_LEAGUE_ID ?? 1), sportmonksSeason: env.SPORTMONKS_SEASON_ID ? Number(env.SPORTMONKS_SEASON_ID) : null,
-    livePollMs: Number(env.CRICKET_LIVE_POLL_MS ?? 10_000), hourlyBudget: Number(env.CRICKET_HOURLY_BUDGET ?? 1500), webhookSecret: env.CRICKET_WEBHOOK_SECRET ?? null,
+    livePollMs: Number(env.CRICKET_LIVE_POLL_MS ?? (env.CRICKET_PROVIDER === 'cricketdata' ? 60_000 : 10_000)), hourlyBudget: Number(env.CRICKET_HOURLY_BUDGET ?? 1500), webhookSecret: env.CRICKET_WEBHOOK_SECRET ?? null,
   },
 };
 export const secure = config.publicUrl.startsWith('https://');

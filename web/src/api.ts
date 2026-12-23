@@ -13,5 +13,7 @@ export const useMe = () => { const q = useQuery({ queryKey: ['me'], queryFn: () 
 export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: () => api<{ brand: Brand; google: boolean; passwords?: 'browser' | 'server'; dataset: { fetchedAt: string }; feed: any }>('/config'), staleTime: Infinity }).data;
 let index = new Map<string, Player>();
 export const usePlayers = () => useQuery({ queryKey: ['index'], queryFn: async () => { const r = await api<{ players: Player[] }>('/players/index'); index = new Map(r.players.map((p) => [p.id, p])); return r.players; }, staleTime: Infinity });
-export const P = (id: string): Player => index.get(id) ?? ({ id, name: id, team: 'MI', role: 'BAT', career: [], projection: 0, rating: 50, overseas: false, country: '', season2026: null } as unknown as Player);
+/** A feed name we could not match to a player arrives as "?Name" and is shown as plain text. */
+export const stranger = (id: string) => id.startsWith('?');
+export const P = (id: string): Player => index.get(id) ?? ({ id, name: stranger(id) ? id.slice(1) : id, team: 'MI', role: 'BAT', career: [], projection: 0, rating: 50, overseas: false, country: '', season2026: null } as unknown as Player);
 export const surname = (n: string) => { const w = n.split(' '); return w.length > 1 ? w.slice(1).join(' ') : n; };

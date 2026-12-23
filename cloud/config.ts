@@ -15,9 +15,10 @@ export const config: typeof Real = {
   // A request gets a few milliseconds of computing on the free plan, so the browser does the slow part (web/src/secret.ts).
   passwords: { inBrowser: true, cost: 1024 },
   cricket: {
-    provider: (e.CRICKET_PROVIDER ?? 'none') as 'none' | 'sportmonks',
+    provider: (e.CRICKET_PROVIDER ?? 'none') as 'none' | 'sportmonks' | 'cricketdata', season: 2027,
+    cricketdataKey: e.CRICKETDATA_API_KEY ?? null, cricketdataSeries: e.CRICKETDATA_SERIES_ID ?? null,
     sportmonksToken: e.SPORTMONKS_API_TOKEN ?? null, sportmonksLeague: Number(e.SPORTMONKS_LEAGUE_ID ?? 1), sportmonksSeason: e.SPORTMONKS_SEASON_ID ? Number(e.SPORTMONKS_SEASON_ID) : null,
-    livePollMs: Number(e.CRICKET_LIVE_POLL_MS ?? 10_000), hourlyBudget: Number(e.CRICKET_HOURLY_BUDGET ?? 1500), webhookSecret: e.CRICKET_WEBHOOK_SECRET ?? null,
+    livePollMs: Number(e.CRICKET_LIVE_POLL_MS ?? (e.CRICKET_PROVIDER === 'cricketdata' ? 60_000 : 10_000)), hourlyBudget: Number(e.CRICKET_HOURLY_BUDGET ?? 1500), webhookSecret: e.CRICKET_WEBHOOK_SECRET ?? null,
   },
 };
 export const fixed = !!fixedUrl;
