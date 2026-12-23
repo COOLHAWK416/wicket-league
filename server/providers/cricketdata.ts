@@ -8,8 +8,8 @@ import { ProviderError, type CricketProvider, type Fixture, type RawEvent, type 
 /**
  * CricketData.org (api.cricapi.com). It publishes scorecards, not every ball, so a match arrives as one
  * scorecard that grows. Field names, costs and the odd cases below (super over, no result, run-outs,
- * missing start times) were read from real IPL 2026 replies in December 2026, all from finished matches:
- * how a match looks while it is being played is still to be seen.
+ * missing start times) were read from real replies in December 2026. The summary of a match in progress has been
+ * seen; a scorecard fetched during play has not.
  * The key travels in the address and comes back in every reply, so only `data` is ever kept or shown.
  */
 const BASE = 'https://api.cricapi.com/v1';
@@ -21,8 +21,19 @@ const bowlS = z.object({ bowler: who, o: n, m: n, r: n, w: n, nb: n.nullish(), w
 const matchS = z.object({ id: z.string(), name: z.string().nullish(), status: z.string().nullish(), venue: z.string().nullish(), date: z.string().nullish(), dateTimeGMT: z.string().nullish(), teams: z.array(z.string()).nullish(), tossWinner: z.string().nullish(), tossChoice: z.string().nullish(), matchWinner: z.string().nullish(), matchStarted: z.boolean().nullish(), matchEnded: z.boolean().nullish(), score: z.array(totalS).nullish(), scorecard: z.array(z.object({ inning: z.string(), batting: z.array(batS), bowling: z.array(bowlS) })).nullish() });
 type M = z.infer<typeof matchS>;
 
-const team = (name: string) => teamOf({ code: '', name: name.replace(/\s+inning.*$/i, '').trim() });
+const plain = (name: string) => name.replace(/\s+inning.*$/i, '').trim();
+const team = (name: string) => { if (name.includes(',')) throw new ProviderError(`An innings names two teams: ${name}`); return teamOf({ code: '', name: plain(name) }); };
 const known = (name: string | null | undefined) => { try { return name ? team(name) : null; } catch { return null; } };
+/**
+ * When the toss winner bats first, the second innings is labelled with both teams: "Mumbai Indians,Chennai Super Kings Inning 1".
+ * It belongs to the side with no innings of its own. Failing that the toss says who bats first, and failing that it is left for `team` to refuse.
+ */
+function tidy(x: M): M {
+  const same = (a: string, b: string | null | undefined) => a.toLowerCase() === b?.trim().toLowerCase(); const teams = x.teams ?? []; if (teams.length !== 2) return x;
+  const won = teams.findIndex((t) => same(t, x.tossWinner)); const order = won < 0 || !x.tossChoice ? null : /bat/i.test(x.tossChoice) === (won === 0) ? teams : teams.toReversed();
+  const fix = <T extends { inning: string }>(list: T[]) => { const left = teams.filter((t) => !list.some((i) => same(t, plain(i.inning)))); return list.map((i, k) => { const t = !i.inning.includes(',') ? null : left.length === 1 ? left[0] : order?.[k]; return t ? { ...i, inning: `${t} Inning 1` } : i; }); };
+  return { ...x, score: x.score && fix(x.score), scorecard: x.scorecard && fix(x.scorecard) };
+}
 /** 15.4 overs is 94 balls. */
 const balls = (o: number) => Math.floor(o + 1e-6) * 6 + Math.round((o - Math.floor(o + 1e-6)) * 10);
 const totals = (s: M['score']): InningsTotal[] => (s ?? []).map((x) => ({ batting: team(x.inning), runs: x.r, wickets: x.w, balls: balls(x.o) }));
@@ -87,8 +98,8 @@ export const cricketdata: CricketProvider = {
     if (!memory.series) return []; const list = z.array(z.object({ teamName: z.string(), players: z.array(who) })).parse(await call('series_squad', { id: memory.series }));
     return list.flatMap((t) => { const f = known(t.teamName); return f ? t.players.filter((p) => p.id && p.name).map((p) => ({ externalId: p.id!, names: [p.name!, ...(p.altnames ?? [])], team: f })) : []; });
   },
-  async glance(id) { const x = matchS.parse(await call('match_info', { id }, 'match')); return { events: [...score(x), match(x)], started: !!x.matchStarted, complete: !!x.matchEnded }; },
-  async snapshot(id) { const x = matchS.parse(await call('match_scorecard', { id }, 'match')); return { events: [...score(x), { key: `card:${id}`, type: 'card', payload: { teams: x.teams, score: x.score, scorecard: x.scorecard } }, match(x)], complete: !!x.matchEnded }; },
+  async glance(id) { const x = tidy(matchS.parse(await call('match_info', { id }, 'match'))); return { events: [...score(x), match(x)], started: !!x.matchStarted, complete: !!x.matchEnded }; },
+  async snapshot(id) { const x = tidy(matchS.parse(await call('match_scorecard', { id }, 'match'))); return { events: [...score(x), { key: `card:${id}`, type: 'card', payload: { teams: x.teams, score: x.score, scorecard: x.scorecard } }, match(x)], complete: !!x.matchEnded }; },
   normalize(raw, resolve) {
     if (raw.type === 'score') return { type: 'score', totals: totals(z.array(totalS).parse(raw.payload)) };
     if (raw.type === 'card') {

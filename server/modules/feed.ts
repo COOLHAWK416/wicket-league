@@ -59,8 +59,10 @@ const remember = (p: CricketProvider) => { if (!kept) return; Object.assign(kept
 async function rationed(p: CricketProvider) {
   const k = recall(p); const q = k.quota; const t = Date.now(); if (t < k.until) return; if (q.day !== utcDay(t)) { q.day = utcDay(t); q.used = 0; }
   try {
-    if (t >= k.fixturesAt && left(q) >= 2) { await syncFixtures(); k.fixturesAt = t + 12 * 36e5; ok(); }
-    if (feed.fixtures && t >= k.squadsAt && left(q) >= 1) { k.names = await checkNames(p); k.squadsAt = t + 24 * 36e5; ok(); }
+    // Once the schedule is known, neither of these may hold up live scores: a failure is tried again later, unless the key or the day's allowance is the trouble.
+    const aside = async (later: (at: number) => void, f: () => Promise<void>) => { try { await f(); ok(); } catch (e: any) { if (e instanceof ProviderError && e.retryAfter) throw e; later(t + 2 * 36e5); feed.error = String(e?.message ?? e).slice(0, 200); log('feed:', feed.error); } };
+    if (t >= k.fixturesAt && left(q) >= 2) { const f = async () => { await syncFixtures(); k.fixturesAt = t + 12 * 36e5; }; if (feed.fixtures) await aside((at) => (k.fixturesAt = at), f); else { await f(); ok(); } }
+    if (feed.fixtures && t >= k.squadsAt && left(q) >= 1) await aside((at) => (k.squadsAt = at), async () => { k.names = await checkNames(p); k.squadsAt = t + 24 * 36e5; });
     const open = all<MatchRow>("SELECT * FROM matches WHERE season_id = ? AND external_id IS NOT NULL AND start_at < ? AND status NOT IN ('completed','abandoned') ORDER BY start_at", REAL, dayEnd(t));
     const today = open.filter((m) => m.start_at > t - 12 * 36e5); const old = open.filter((m) => m.start_at <= t - 12 * 36e5); const plan = pace(q, today.map((m) => k.track[m.id]?.began ?? (m.start_at < t && !begun(m) ? t : m.start_at)), t, config.cricket.livePollMs);
     const mins = plan.card / 6e4; const every = today.some((m) => m.start_at <= t) && mins <= 100 ? (mins < 10 ? Math.max(1, Math.round(mins)) : Math.round(mins / 5) * 5) : null; if (every !== feed.every) { feed.every = every; say(); }

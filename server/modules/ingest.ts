@@ -33,7 +33,7 @@ function invalid(d: Omit<Delivery, 'key'>): string | null {
 
 /** The same for a whole scorecard. Feeds have been known to send an empty or half-finished one, which must not wipe out real points. */
 function invalidSheet(x: Sheet, had: Sheet | null): string | null {
-  if (!x.totals.length || !x.innings.length) return 'it is empty'; if (x.totals.length > 2 || x.innings.length > x.totals.length) return `${x.innings.length} innings`; if (had && x.innings.length < had.innings.length) return 'an innings has disappeared';
+  if (!x.totals.length || !x.innings.length) return 'it is empty'; if (x.totals.length > 2 || x.innings.length > x.totals.length) return `${x.innings.length} innings`; if (had && x.innings.length < had.innings.length) return 'an innings has disappeared'; if (new Set(x.totals.map((t) => t.batting)).size !== x.totals.length || new Set(x.innings.map((i) => i.batting)).size !== x.innings.length) return 'one team bats twice';
   for (const t of x.totals) if (t.runs > 400 || t.wickets > 10 || t.balls > 120) return `${t.runs}/${t.wickets} from ${t.balls} balls`;
   for (const i of x.innings) {
     const t = x.totals.find((y) => y.batting === i.batting); if (!t) return `no total for ${i.batting}`; if (i.bat.reduce((n, b) => n + b.runs, 0) > t.runs) return 'the batters have more runs than the team'; if (i.bowl.reduce((n, b) => n + b.wickets, 0) > 10) return 'more than ten wickets';

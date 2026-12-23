@@ -42,7 +42,8 @@ Our expected points per match include some dot-ball points, so bowlers will tend
 ### Checked, and not checked
 
 - Five real 2026 matches, including a super over and a washout, were run through the app. The points of all 95 performances by players in our list equalled a separate calculation from the raw data.
-- **No match has been followed while it was being played.** Status wording during play, and how a batter still at the crease is marked, are read by rules written without having seen them. Watch the first real match, and look at Settings, Match feed.
+- 25 recent matches of other competitions (December 2026) were read for who batted when, and all agreed with the published results. When the toss winner bats first, the second innings is labelled with both teams, and the app works out which one it is.
+- The short summary of a match in progress has been read correctly. **A scorecard has not yet been fetched while a match was being played**, so how a batter still at the crease is marked is read by rules written without having seen it. Watch the first real match, and look at Settings, Match feed.
 - Settings, Match feed lists names found on only one side. Two spellings that no rule could join are in `SAME` in `server/modules/ingest.ts`.
 - Their terms allow personal, non-commercial use and restrict republishing their data without written permission. Ask before a public or paid launch.
 
